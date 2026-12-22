@@ -86,7 +86,16 @@ self.addEventListener("install", e => {
   })());
 });
 self.addEventListener("message", e => {
-  if (e.data && e.data.type === "SKIP_WAITING") self.skipWaiting();
+  if (!e.data || e.data.type !== "SKIP_WAITING") return;
+  e.waitUntil((async () => {
+    const windows = await self.clients.matchAll({type:"window",includeUncontrolled:true});
+    const peers = windows.filter(c => c.url.startsWith(self.registration.scope) && c.id !== e.source?.id);
+    if (peers.length) {
+      e.source?.postMessage({type:"UPDATE_BLOCKED_OTHER_TABS"});
+      return;
+    }
+    await self.skipWaiting();
+  })());
 });
 self.addEventListener("activate", e => {
   e.waitUntil((async () => {
