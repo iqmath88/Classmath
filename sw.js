@@ -88,6 +88,10 @@ self.addEventListener("install", e => {
 self.addEventListener("message", e => {
   if (!e.data || e.data.type !== "SKIP_WAITING") return;
   e.waitUntil((async () => {
+    if (e.data.protocol !== "classmath-safe-update-v1") {
+      e.source?.postMessage({type:"UPDATE_BLOCKED_LEGACY_CLIENT"});
+      return;
+    }
     const windows = await self.clients.matchAll({type:"window",includeUncontrolled:true});
     const peers = windows.filter(c => c.url.startsWith(self.registration.scope) && c.id !== e.source?.id);
     if (peers.length) {
