@@ -725,7 +725,8 @@ if("serviceWorker" in navigator&&location.protocol==="https:"){
           await Promise.race([db.whenFlushed(),new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error("SAVE_TIMEOUT")),10000)})]);
           if(db.pendingCount||db.lastError||editing())throw new Error("SAVE_NOT_CONFIRMED");
           worker.postMessage({type:"SKIP_WAITING"});
-          box.remove();
+          updateButton.textContent="بانتظار التحديث…";
+          setTimeout(()=>{if(box.isConnected){updateButton.disabled=false;updateButton.textContent="تحديث الآن"}},5000);
         }catch(error){
           updateButton.disabled=false;updateButton.textContent="تحديث الآن";
           alert("لم يُفعّل التحديث. تأكد من حفظ العمل وتوفر مساحة التخزين ثم حاول مجددًا.");
@@ -733,6 +734,11 @@ if("serviceWorker" in navigator&&location.protocol==="https:"){
       };
       document.body.appendChild(box);
     };
+    navigator.serviceWorker.addEventListener("message",event=>{
+      if(event.data?.type==="UPDATE_BLOCKED_OTHER_TABS"){
+        alert("احفظ عملك وأغلق نوافذ نيبور كلاس الأخرى، ثم حاول التحديث مجددًا.");
+      }
+    });
     if(reg.waiting)notifyUpdate(reg.waiting);
     reg.addEventListener("updatefound",()=>{
       const nw=reg.installing;
