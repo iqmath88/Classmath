@@ -724,7 +724,7 @@ if("serviceWorker" in navigator&&location.protocol==="https:"){
           if(!db||!["idb","local"].includes(db.mode))throw new Error("STORAGE_NOT_READY");
           await Promise.race([db.whenFlushed(),new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error("SAVE_TIMEOUT")),10000)})]);
           if(db.pendingCount||db.lastError||editing())throw new Error("SAVE_NOT_CONFIRMED");
-          worker.postMessage({type:"SKIP_WAITING"});
+          worker.postMessage({type:"SKIP_WAITING",protocol:"classmath-safe-update-v1"});
           updateButton.textContent="بانتظار التحديث…";
           setTimeout(()=>{if(box.isConnected){updateButton.disabled=false;updateButton.textContent="تحديث الآن"}},5000);
         }catch(error){
