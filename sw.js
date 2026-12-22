@@ -1,4 +1,5 @@
-const CACHE = "masar-education-2-19-0-math-symbols";
+const CACHE = "nippur-class-cache-v2.19.1";
+const CACHE_PREFIX = "nippur-class-cache-";
 const ASSETS = [
   "./",
   "./index.html",
@@ -72,58 +73,53 @@ const ASSETS = [
   "./KaTeX_Typewriter-Regular.woff2"
 ];
 
-self.addEventListener("install", (e) => {
-  // نستخدم {cache:"reload"} صراحة عشان نتجاوز ذاكرة تخزين HTTP بالمتصفح نفسه (طبقة منفصلة تماماً عن ذاكرة الـ Service Worker) —
-  // بدونها، قد نخزّن بصمت نسخة قديمة من ملف تغيّر محتواه لكن بقي اسمه كما هو
-  e.waitUntil((async()=>{
-    const c=await caches.open(CACHE);
-    // Promise.allSettled بدل Promise.all: لو ملف واحد فشل (مثلاً غير موجود)، البقية تتخزن بنجاح بدل ما يفشل التثبيت كله
-    const results=await Promise.allSettled(ASSETS.map(async url=>{
-      const res=await fetch(url,{cache:"reload"});
-      if(!res.ok)throw new Error(url+":"+res.status);
-      await c.put(url,res);
-    }));
-    const failed=results.filter(x=>x.status==="rejected");
-    if(failed.length)console.warn("مسار التعليم: تعذّر تخزين بعض الملفات مسبقًا",failed);
+// Install atomically: an incomplete release must never become active.
+self.addEventListener("install", e => {
+  e.waitUntil((async () => {
+    const cache = await caches.open(CACHE);
+    try {
+      await cache.addAll(ASSETS.map(path => new Request(new URL(path, self.registration.scope), {cache:"reload"})));
+    } catch (error) {
+      await caches.delete(CACHE);
+      throw error;
+    }
   })());
 });
-
-self.addEventListener("message", (e) => {
-  if (e.data && e.data.type === "SKIP_WAITING") self.skipWaiting();
+self.addEventListener("message", e => {
+  if (!e.data || e.data.type !== "SKIP_WAITING") return;
+  e.waitUntil((async () => {
+    if (e.data.protocol !== "classmath-safe-update-v1") {
+      e.source?.postMessage({type:"UPDATE_BLOCKED_LEGACY_CLIENT"});
+      return;
+    }
+    const windows = await self.clients.matchAll({type:"window",includeUncontrolled:true});
+    const peers = windows.filter(c => c.url.startsWith(self.registration.scope) && c.id !== e.source?.id);
+    if (peers.length) {
+      e.source?.postMessage({type:"UPDATE_BLOCKED_OTHER_TABS"});
+      return;
+    }
+    await self.skipWaiting();
+  })());
 });
-
-self.addEventListener("activate", (e) => {
-  e.waitUntil(
-    caches.keys()
-      .then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
-      .then(() => self.clients.claim())
-  );
+self.addEventListener("activate", e => {
+  e.waitUntil((async () => {
+    const keys = await caches.keys();
+    await Promise.all(keys.filter(k => k.startsWith(CACHE_PREFIX) && k !== CACHE).map(k => caches.delete(k)));
+    await self.clients.claim();
+  })());
 });
-
-self.addEventListener("fetch", (e) => {
+self.addEventListener("fetch", e => {
   if (e.request.method !== "GET") return;
-  const url=new URL(e.request.url);
-  if(url.origin!==location.origin)return; // ما نتدخل بطلبات مواقع أخرى (مثل Supabase)
-  if(e.request.mode==="navigate"){
-    // v2.16.1: الشبكة أولًا لكن بمهلة 2.5 ثانية — على الإنترنت البطيء تُعرض النسخة المخزّنة فورًا بدل الانتظار
-    e.respondWith((async()=>{
-      const cached=await caches.match("./index.html");
-      const net=fetch(e.request).then(res=>{if(res.ok){const clone=res.clone();caches.open(CACHE).then(c=>c.put("./index.html",clone))}return res});
-      if(!cached)return net.catch(()=>Response.error());
-      const timeout=new Promise(r=>setTimeout(()=>r(cached),2500));
-      return Promise.race([net.catch(()=>cached),timeout]);
-    })());
-    return;
-  }
-  // v2.16.1: بقية الملفات مخزّنة مع كل إصدار (اسم الذاكرة يتغير مع كل تحديث)، فتُقرأ من الجهاز مباشرة.
-  // ignoreSearch: الصفحة تطلب styles.css?v=… والمخزّن مسبقًا styles.css — كانت المطابقة تفشل فيُحمَّل كل شيء من الشبكة.
-  e.respondWith(
-    caches.match(e.request,{ignoreSearch:true}).then((cached) => {
-      if(cached)return cached;
-      return fetch(e.request).then((res) => {
-        if (res.ok) { const clone = res.clone(); caches.open(CACHE).then((c) => c.put(e.request, clone)); }
-        return res;
-      });
-    })
-  );
+  const url = new URL(e.request.url);
+  if (!url.href.startsWith(self.registration.scope)) return;
+  const asset = new URL(url.pathname, url.origin).href;
+  const known = ASSETS.some(path => new URL(path, self.registration.scope).href === asset);
+  if (e.request.mode !== "navigate" && !known) return;
+  e.respondWith((async () => {
+    const cache = await caches.open(CACHE);
+    const key = e.request.mode === "navigate" ? new URL("./index.html", self.registration.scope).href : asset;
+    const cached = await cache.match(key);
+    // Keep HTML and its dependencies pinned to the active release.
+    return cached || Response.error();
+  })());
 });

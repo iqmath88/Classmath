@@ -711,9 +711,34 @@ if("serviceWorker" in navigator&&location.protocol==="https:"){
       const box=document.createElement("div");
       box.style.cssText="position:fixed;left:12px;right:12px;bottom:70px;z-index:9999;background:#0F172A;color:#fff;padding:12px 16px;border-radius:14px;font-size:13px;font-weight:700;box-shadow:0 8px 24px rgba(0,0,0,.35);display:flex;align-items:center;gap:10px;justify-content:space-between";
       box.innerHTML='<span>🔄 تحديث جديد للتطبيق متوفر</span><button style="background:#D4AF37;border:none;color:#0F172A;border-radius:999px;padding:6px 14px;font-weight:700">تحديث الآن</button>';
-      box.querySelector("button").onclick=()=>{worker.postMessage({type:"SKIP_WAITING"});box.remove()};
+      const updateButton=box.querySelector("button");
+      updateButton.onclick=async()=>{
+        // Never request activation while an editor is open.
+        const editing=()=>!!document.querySelector(".lectureEditor, #ebX");
+        if(editing()){alert("احفظ عملك وأغلق محرر المحاضرة أو الامتحان قبل التحديث.");return}
+        updateButton.disabled=true;
+        updateButton.textContent="جارِ التحقق من الحفظ…";
+        let timer;
+        try{
+          const db=window.MasarDB;
+          if(!db||!["idb","local"].includes(db.mode))throw new Error("STORAGE_NOT_READY");
+          await Promise.race([db.whenFlushed(),new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error("SAVE_TIMEOUT")),10000)})]);
+          if(db.pendingCount||db.lastError||editing())throw new Error("SAVE_NOT_CONFIRMED");
+          worker.postMessage({type:"SKIP_WAITING",protocol:"classmath-safe-update-v1"});
+          updateButton.textContent="بانتظار التحديث…";
+          setTimeout(()=>{if(box.isConnected){updateButton.disabled=false;updateButton.textContent="تحديث الآن"}},5000);
+        }catch(error){
+          updateButton.disabled=false;updateButton.textContent="تحديث الآن";
+          alert("لم يُفعّل التحديث. تأكد من حفظ العمل وتوفر مساحة التخزين ثم حاول مجددًا.");
+        }finally{clearTimeout(timer)}
+      };
       document.body.appendChild(box);
     };
+    navigator.serviceWorker.addEventListener("message",event=>{
+      if(event.data?.type==="UPDATE_BLOCKED_OTHER_TABS"){
+        alert("احفظ عملك وأغلق نوافذ نيبور كلاس الأخرى، ثم حاول التحديث مجددًا.");
+      }
+    });
     if(reg.waiting)notifyUpdate(reg.waiting);
     reg.addEventListener("updatefound",()=>{
       const nw=reg.installing;
