@@ -2,6 +2,7 @@ const {test,expect}=require('@playwright/test');
 test('lecture editor saves Arabic title and renders mathematical notation',async({page})=>{
  await page.goto('http://localhost:8765/Classmath/');
  await expect.poll(()=>page.evaluate(()=>!!window.renderLectures&&!!window.katex&&['idb','local'].includes(window.MasarDB?.mode))).toBe(true);
+ await page.locator('#swSkip').click({timeout:3000}).catch(()=>{});
  await page.evaluate(()=>window.renderLectures());
  await page.locator('.openProject').first().click();
  await page.locator('.chapterOpen').first().click();
