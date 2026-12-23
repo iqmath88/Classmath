@@ -1,5 +1,6 @@
 const {test,expect}=require('@playwright/test');
 test('lecture editor saves Arabic title and renders mathematical notation',async({page})=>{
+ test.setTimeout(90000);
  await page.goto('http://localhost:8765/Classmath/');
  await expect.poll(()=>page.evaluate(()=>!!window.renderLectures&&!!window.katex&&['idb','local'].includes(window.MasarDB?.mode))).toBe(true);
  await page.locator('#swSkip').click({timeout:3000}).catch(()=>{});
@@ -17,6 +18,7 @@ test('lecture editor saves Arabic title and renders mathematical notation',async
  await page.locator('#saveLecture').click();
  await expect.poll(()=>page.evaluate(t=>(window.MasarStorage.get('masar-education-v1-lectures',[])||[]).some(l=>l.title===t),title)).toBe(true);
  await page.evaluate(()=>window.MasarDB.whenFlushed());
- await page.reload();
+ await expect.poll(()=>page.evaluate(()=>window.MasarDB.pendingCount===0&&!window.MasarDB.lastError)).toBe(true);
+ await page.reload({waitUntil:'domcontentloaded',timeout:45000});
  await expect.poll(()=>page.evaluate(t=>(window.MasarStorage?.get('masar-education-v1-lectures',[])||[]).some(l=>l.title===t),title)).toBe(true);
 });
