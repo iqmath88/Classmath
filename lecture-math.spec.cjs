@@ -3,7 +3,9 @@ test('lecture editor saves Arabic title and renders mathematical notation',async
  test.setTimeout(90000);
  await page.goto('http://localhost:8765/Classmath/');
  await expect.poll(()=>page.evaluate(()=>!!window.renderLectures&&!!window.katex&&['idb','local'].includes(window.MasarDB?.mode))).toBe(true);
- await page.locator('#swSkip').click({timeout:3000}).catch(()=>{});
+ await page.locator('#swSkip').waitFor({state:'visible',timeout:20000});
+ await page.locator('#swSkip').click();
+ await expect(page.locator('#modal .overlay')).toHaveCount(0);
  await page.evaluate(()=>window.renderLectures());
  await page.locator('.openProject').first().click();
  await page.locator('.chapterOpen').first().click();
