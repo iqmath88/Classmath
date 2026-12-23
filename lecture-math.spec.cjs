@@ -1,0 +1,21 @@
+const {test,expect}=require('@playwright/test');
+test('lecture editor saves Arabic title and renders mathematical notation',async({page})=>{
+ await page.goto('http://localhost:8765/Classmath/');
+ await expect.poll(()=>page.evaluate(()=>!!window.renderLectures&&!!window.katex&&['idb','local'].includes(window.MasarDB?.mode))).toBe(true);
+ await page.evaluate(()=>window.renderLectures());
+ await page.locator('.openProject').first().click();
+ await page.locator('.chapterOpen').first().click();
+ await page.locator('#newLectureBtn').click();
+ await page.locator('[data-ltpl="lesson"]').click();
+ await expect(page.locator('.lectureEditor')).toBeVisible();
+ await page.locator('.lectureInfoDetails').evaluate(el=>el.open=true);
+ const title='اختبار المشتقة الأولى';
+ await page.locator('#lecTitle').fill(title);
+ const latex=String.raw`\\frac{d}{dx}(x^2)=2x`;
+ expect(await page.evaluate(code=>window.katex.renderToString(code,{throwOnError:true}),latex)).toContain('katex');
+ await page.locator('#saveLecture').click();
+ await expect.poll(()=>page.evaluate(t=>(window.MasarStorage.get('masar-education-v1-lectures',[])||[]).some(l=>l.title===t),title)).toBe(true);
+ await page.evaluate(()=>window.MasarDB.whenFlushed());
+ await page.reload();
+ await expect.poll(()=>page.evaluate(t=>(window.MasarStorage?.get('masar-education-v1-lectures',[])||[]).some(l=>l.title===t),title)).toBe(true);
+});
