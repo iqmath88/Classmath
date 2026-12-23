@@ -2,7 +2,7 @@ name: Browser validation
 on:
   pull_request:
   push:
-    branches: ['fix/v2.19.1-cache-protection']
+    branches: ['main', 'fix/**', 'test/**']
 permissions:
   contents: read
 jobs:
