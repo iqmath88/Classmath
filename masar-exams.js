@@ -697,7 +697,7 @@ function openLatexDialog(targetEditor,savedRange,editSpan){
     document.body.style.setProperty("--keyboard-zindex","700");
     el("mathFieldHost").innerHTML='<math-field id="mfInput" style="width:100%;font-size:20px;border:none;direction:ltr" math-virtual-keyboard-policy="onfocus">'+esc(initialLatex)+'</math-field>';
     mf=el("mfInput");
-    if(mf)mf.mathVirtualKeyboardPolicy="onfocus";
+    if(mf){mf.mathVirtualKeyboardPolicy="onfocus";const quick=document.createElement("div");quick.className="mathQuickBar";for(const template of window.MasarMath.snippets()){const button=document.createElement("button");button.type="button";button.textContent=template.label;button.addEventListener("pointerdown",e=>e.preventDefault());button.onclick=()=>{if(typeof mf.insert==="function"){mf.focus();mf.insert(template.latex)} };quick.appendChild(button)}el("mathFieldHost").prepend(quick);}
     setTimeout(()=>{if(mf){mf.mathVirtualKeyboardPolicy="onfocus";mf.focus()}},150);
   };
   el("latexInsert").onclick=()=>{
