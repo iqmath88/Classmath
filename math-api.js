@@ -9,6 +9,7 @@
     version:"0.5.0-semantic-diagnostics",
     ready:true,
     capabilities(){return {tokenizer:true,parser:true,ast:true,validator:true,naturalMath:true,latex:false,visualEditor:false}},
+    snippets(){return [["كسر","\\frac{}{}",6],["جذر","\\sqrt{}",6],["أس","^{}",2],["تكامل","\\int_{}^{} \\, dx",6],["نهاية","\\lim_{x \\to }",11],["مجموع","\\sum_{}^{}",6],["قيمة مطلقة","\\left|\\right|",6]].map(([label,latex,cursor])=>({label,latex,cursor}))},
     renderLatex(code,target,options={}){
       if(!global.katex)throw new Error("LATEX_RENDERER_UNAVAILABLE");
       return global.katex.render(String(code??""),target,{throwOnError:false,strict:"ignore",...options});
