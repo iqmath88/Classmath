@@ -21,6 +21,9 @@ test('lecture editor saves Arabic title and renders mathematical notation',async
  await expect.poll(()=>page.evaluate(t=>(window.MasarStorage.get('masar-education-v1-lectures',[])||[]).some(l=>l.title===t),title)).toBe(true);
  await page.evaluate(()=>window.MasarDB.whenFlushed());
  await expect.poll(()=>page.evaluate(()=>window.MasarDB.pendingCount===0&&!window.MasarDB.lastError)).toBe(true);
+ await page.locator('#backLectures').click();
+ await expect(page.locator('.lectureEditor')).toHaveCount(0);
+ await page.evaluate(()=>window.MasarDB.whenFlushed());
  await page.reload({waitUntil:'domcontentloaded',timeout:45000});
  await expect.poll(()=>page.evaluate(t=>(window.MasarStorage?.get('masar-education-v1-lectures',[])||[]).some(l=>l.title===t),title)).toBe(true);
 });
