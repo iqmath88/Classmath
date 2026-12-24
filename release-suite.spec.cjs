@@ -49,3 +49,18 @@ test('shared insertion templates are independent and contain valid cursor positi
  const result=await page.evaluate(()=>{const api=window.MasarMath;const first=api.snippets();const labels=first.map(t=>t.label);const valid=first.every(t=>Number.isInteger(t.cursor)&&t.cursor>=0&&t.cursor<=t.latex.length);first[0].latex='changed';return {labels,valid,independent:api.snippets()[0].latex!=='changed'}});
  expect(result.labels).toEqual(['كسر','جذر','أس','تكامل','نهاية','مجموع','قيمة مطلقة']);expect(result.valid).toBe(true);expect(result.independent).toBe(true);
 });
+
+test('lecture math toolbar inserts and previews a shared fraction',async({page})=>{
+ await page.evaluate(()=>window.renderLectures());
+ await page.locator('.openProject').first().click();
+ await page.locator('.chapterOpen').first().click();
+ await page.locator('#newLectureBtn').click();
+ await page.locator('[data-ltpl="lesson"]').click();
+ await page.locator('[data-add-block="math"]').evaluate(el=>el.click());
+ const block=page.locator('.mathBlockEditor').last();
+ const area=block.locator('textarea');await area.fill('');
+ await block.getByRole('button',{name:'كسر',exact:true}).click();
+ await expect(area).toHaveValue(String.raw`\\frac{}{}`);
+ await area.fill(String.raw`\\frac{1}{2}`);
+ await expect(block.locator('.mathBlockPreview .katex')).toHaveCount(1);
+});
