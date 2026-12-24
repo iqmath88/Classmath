@@ -1523,7 +1523,7 @@ function arabicLatexError(raw){const m=String(raw||'').replace(/^KaTeX parse err
  if(/Expected 'EOF'/.test(m))return "رمز في غير موضعه";
  if(/Limit controls must follow a math operator/.test(m))return "\\limits يجب أن يأتي بعد رمز مثل \\sum أو \\int";
  return "صيغة غير صحيحة"}
-function validateLatex(code){if(!code)return {ok:false,message:"اكتب المعادلة أولًا"};if(!window.katex)return {ok:true,message:""};try{window.katex.renderToString(code,{throwOnError:true,strict:"ignore"});return {ok:true,message:"الصيغة صحيحة ✓"}}catch(err){const raw=(err&&err.message?err.message:"").replace(/^KaTeX parse error:\s*/i,"");return {ok:false,message:arabicLatexError(raw),detail:raw}}}
+function validateLatex(code){if(!code)return {ok:false,message:"اكتب المعادلة أولًا"};const result=window.MasarMath.validateLatex(code);if(result.unavailable)return {ok:false,message:"محرك المعادلات غير متاح"};if(result.ok)return {ok:true,message:"الصيغة صحيحة ✓"};const raw=String(result.error||"").replace(/^KaTeX parse error:\s*/i,"");return {ok:false,message:arabicLatexError(raw),detail:raw}}
 // v2.8.13: تحقق موحّد — KaTeX هو المرجع للصياغة، والتشخيص الرياضي يعمل فقط للتعابير البسيطة الصحيحة صياغيًا.
 function unifiedMathCheck(code){const k=validateLatex(code);const live=window.Masar?.resolve?.("math.liveDiagnostics");let math=null;
  if(k.ok&&live&&code&&!code.includes('\\')){try{math=live.validate(code,{semantic:true,domainWarnings:true})}catch(_){math=null}}
