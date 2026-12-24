@@ -697,7 +697,7 @@ function openLatexDialog(targetEditor,savedRange,editSpan){
     document.body.style.setProperty("--keyboard-zindex","700");
     el("mathFieldHost").innerHTML='<math-field id="mfInput" style="width:100%;font-size:20px;border:none;direction:ltr" math-virtual-keyboard-policy="onfocus">'+esc(initialLatex)+'</math-field>';
     mf=el("mfInput");
-    if(mf)mf.mathVirtualKeyboardPolicy="onfocus";
+    if(mf){mf.mathVirtualKeyboardPolicy="onfocus";const quick=document.createElement("div");quick.className="mathQuickBar";for(const template of window.MasarMath.snippets()){const button=document.createElement("button");button.type="button";button.textContent=template.label;button.addEventListener("pointerdown",e=>e.preventDefault());button.onclick=()=>{if(typeof mf.insert==="function"){mf.focus();mf.insert(template.latex)} };quick.appendChild(button)}el("mathFieldHost").prepend(quick);}
     setTimeout(()=>{if(mf){mf.mathVirtualKeyboardPolicy="onfocus";mf.focus()}},150);
   };
   el("latexInsert").onclick=()=>{
@@ -705,8 +705,10 @@ function openLatexDialog(targetEditor,savedRange,editSpan){
     const latexVal=(mf.value||mf.getValue&&mf.getValue()||"").trim();
     if(!latexVal){toast("اكتب معادلة أولاً");return}
     if(!window.katex){toast("محرك العرض لسا يحمّل، حاول ثانية بعد لحظة");return}
+    const validation=window.MasarMath.validateLatex(latexVal);
+    if(!validation.ok){toast("تعذّر عرض المعادلة، راجع الصيغة");return}
     const tmp=document.createElement("span");
-    try{window.katex.render(latexVal,tmp,{throwOnError:false,displayMode:true})}catch(e){tmp.textContent=latexVal}
+    try{window.MasarMath.renderLatex(latexVal,tmp,{throwOnError:false,displayMode:true})}catch(e){tmp.textContent=latexVal}
     const wrapHtml='<span class="katex-wrap" contenteditable="false" dir="ltr" data-latex="'+esc(latexVal)+'" style="display:inline-block;vertical-align:middle;cursor:pointer;unicode-bidi:isolate" title="اضغط لتعديل المعادلة">'+tmp.innerHTML+'</span>&nbsp;';
     if(editSpan&&editSpan.parentNode){
       const holder=document.createElement("span");
@@ -897,7 +899,7 @@ function tryInlineLatexExpand(editor){
   const doReplace=()=>{
     if(!window.katex)return;
     const tmp=document.createElement("span");
-    try{window.katex.render(latexSrc,tmp,{throwOnError:false,displayMode:false})}
+    try{window.MasarMath.renderLatex(latexSrc,tmp,{throwOnError:false,displayMode:false})}
     catch(e){return}
     const curSel=window.getSelection();
     if(!curSel||!curSel.rangeCount)return;
