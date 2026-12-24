@@ -1,5 +1,5 @@
 const {test,expect}=require('@playwright/test');
-test('lecture editor saves Arabic title and renders mathematical notation',async({page})=>{
+test('lecture editor saves Arabic title and renders mathematical notation',async({page},testInfo)=>{
  test.setTimeout(90000);
  await page.goto('http://localhost:8765/Classmath/');
  await expect.poll(()=>page.evaluate(()=>!!window.renderLectures&&!!window.katex&&['idb','local'].includes(window.MasarDB?.mode))).toBe(true);
@@ -21,6 +21,66 @@ test('lecture editor saves Arabic title and renders mathematical notation',async
  await expect.poll(()=>page.evaluate(t=>(window.MasarStorage.get('masar-education-v1-lectures',[])||[]).some(l=>l.title===t),title)).toBe(true);
  await page.evaluate(()=>window.MasarDB.whenFlushed());
  await expect.poll(()=>page.evaluate(()=>window.MasarDB.pendingCount===0&&!window.MasarDB.lastError)).toBe(true);
+ await page.locator('#backLectures').click();
+ await expect(page.locator('.lectureEditor')).toHaveCount(0);
+ await page.evaluate(()=>window.MasarDB.whenFlushed());
+ console.log('RELOAD_DIAGNOSTICS',await page.evaluate(()=>({controller:!!navigator.serviceWorker.controller,mode:window.MasarDB.mode,pending:window.MasarDB.pendingCount})));
  await page.reload({waitUntil:'domcontentloaded',timeout:45000});
  await expect.poll(()=>page.evaluate(t=>(window.MasarStorage?.get('masar-education-v1-lectures',[])||[]).some(l=>l.title===t),title)).toBe(true);
+});
+
+test('diagnostic: lecture reload without service worker',async({browser})=>{
+ const context=await browser.newContext({serviceWorkers:'block'});
+ try{const page=await context.newPage();
+ test.setTimeout(90000);
+ await page.goto('http://localhost:8765/Classmath/');
+ await expect.poll(()=>page.evaluate(()=>!!window.renderLectures&&!!window.katex&&['idb','local'].includes(window.MasarDB?.mode))).toBe(true);
+ await page.locator('#swSkip').waitFor({state:'visible',timeout:20000});
+ await page.locator('#swSkip').click();
+ await expect(page.locator('#modal .overlay')).toHaveCount(0);
+ await page.evaluate(()=>window.renderLectures());
+ await page.locator('.openProject').first().click();
+ await page.locator('.chapterOpen').first().click();
+ await page.locator('#newLectureBtn').click();
+ await page.locator('[data-ltpl="lesson"]').click();
+ await expect(page.locator('.lectureEditor')).toBeVisible();
+ await page.locator('.lectureInfoDetails').evaluate(el=>el.open=true);
+ const title='اختبار المشتقة الأولى';
+ await page.locator('#lecTitle').fill(title);
+ const latex=String.raw`\\frac{d}{dx}(x^2)=2x`;
+ expect(await page.evaluate(code=>window.katex.renderToString(code,{throwOnError:true}),latex)).toContain('katex');
+ await page.locator('#saveLecture').click();
+ await expect.poll(()=>page.evaluate(t=>(window.MasarStorage.get('masar-education-v1-lectures',[])||[]).some(l=>l.title===t),title)).toBe(true);
+ await page.evaluate(()=>window.MasarDB.whenFlushed());
+ await expect.poll(()=>page.evaluate(()=>window.MasarDB.pendingCount===0&&!window.MasarDB.lastError)).toBe(true);
+ await page.locator('#backLectures').click();
+ await expect(page.locator('.lectureEditor')).toHaveCount(0);
+ await page.evaluate(()=>window.MasarDB.whenFlushed());
+ await page.reload({waitUntil:'domcontentloaded',timeout:45000});
+ await expect.poll(()=>page.evaluate(t=>(window.MasarStorage?.get('masar-education-v1-lectures',[])||[]).some(l=>l.title===t),title)).toBe(true);
+ }finally{await context.close()}
+});
+
+test('diagnostic: cold reopen after durable lecture save',async({browser})=>{
+ test.setTimeout(90000);
+ const context=await browser.newContext();
+ try{let page=await context.newPage();
+ await page.goto('http://localhost:8765/Classmath/');
+ await expect.poll(()=>page.evaluate(()=>window.MasarDB?.mode)).toBe('idb');
+ await page.locator('#swSkip').click({timeout:20000});
+ await page.evaluate(()=>window.renderLectures());
+ await page.locator('.openProject').first().click();
+ await page.locator('.chapterOpen').first().click();
+ await page.locator('#newLectureBtn').click();
+ await page.locator('[data-ltpl="lesson"]').click();
+ await page.locator('.lectureInfoDetails').evaluate(el=>el.open=true);
+ await page.locator('#lecTitle').fill('اختبار إعادة الفتح');
+ await page.locator('#saveLecture').click();
+ await page.evaluate(()=>window.MasarDB.whenFlushed());
+ await page.locator('#backLectures').click();
+ await page.evaluate(()=>window.MasarDB.whenFlushed());
+ await page.close();page=await context.newPage();
+ await page.goto('http://localhost:8765/Classmath/');
+ await expect.poll(()=>page.evaluate(()=>(window.MasarStorage?.get('masar-education-v1-lectures',[])||[]).some(l=>l.title==='اختبار إعادة الفتح'))).toBe(true);
+ }finally{await context.close()}
 });

@@ -18,7 +18,7 @@ const pending=new Map();                             // key → string | null (�
 let db=null,mode="memory",flushTimer=null,lastError=null,persisted=null,migratedInfo=null;
 // v2.17.0: كتابات تصل قبل فتح IndexedDB كانت تبقى في الذاكرة فقط ثم يمحوها التحميل من القاعدة — تُحفظ هنا وتُطبَّق بعد الفتح
 let booting=true;const early=new Map();
-let retryTimer=null,retryDelay=500,inflight=0;const flushWaiters=[];
+let retryTimer=null,retryDelay=500,inflight=0,restoring=false;const flushWaiters=[];
 // v2.17.1: سجل كتابة متزامن في localStorage — يبقى حتى لو أُغلق التطبيق فجأة قبل اكتمال معاملة IndexedDB (المعيار يُلغيها عند الإغلاق)،
 // ويُحذف بعد تأكيد الكتابة، ويُعاد تطبيقه عند الفتح التالي إن بقي.
 const JPFX="nbj:",JDEL="\u0000DEL",JMAX=1500000;
@@ -28,7 +28,7 @@ function jReplay(){let n=0;try{const ks=[];for(let i=0;i<localStorage.length;i++
   ks.forEach(jk=>{const k=jk.slice(JPFX.length);if(!MANAGED.test(k)){localStorage.removeItem(jk);return}const v=localStorage.getItem(jk);if(v===JDEL){cache.delete(k);pending.set(k,null)}else{cache.set(k,v);pending.set(k,v)}n++})}catch(_){}return n}
 const listeners={error:[],saved:[]};
 // تزامن بين التبويبات: كل تبويب يحمل نسخة في الذاكرة، فنبث التغييرات حتى لا يكتب تبويب قديم فوق الجديد
-let bc=null;try{bc=new BroadcastChannel("nibor-class-db");bc.onmessage=e=>{const m=e.data||{};if(!m.k||!MANAGED.test(m.k))return;if(m.v===null)cache.delete(m.k);else cache.set(m.k,m.v);try{global.dispatchEvent(new CustomEvent("masar:storage-remote",{detail:{key:m.k}}))}catch(_){}}}catch(_){bc=null}
+let bc=null;try{bc=new BroadcastChannel("nibor-class-db");bc.onmessage=e=>{const m=e.data||{};if(!m.k||!MANAGED.test(m.k)||pending.has(m.k)||inflight)return;if(m.v===null)cache.delete(m.k);else cache.set(m.k,m.v);try{global.dispatchEvent(new CustomEvent("masar:storage-remote",{detail:{key:m.k}}))}catch(_){}}}catch(_){bc=null}
 function broadcast(k,v){if(bc)try{bc.postMessage({k,v})}catch(_){}}
 function emit(type,detail){(listeners[type]||[]).forEach(fn=>{try{fn(detail)}catch(_){}});try{global.dispatchEvent(new CustomEvent("masar:storage-"+type,{detail}))}catch(_){}}
 
@@ -76,8 +76,10 @@ async function migrateFromLocalStorage(){
     Object.entries(copy).forEach(([k,v])=>cache.set(k,v));
   }
   // 4) تحرير localStorage فقط بعد نجاح التحقق
-  keys.forEach(k=>{try{localStorage.removeItem(k)}catch(_){}});
-  migratedInfo={at:new Date().toISOString(),keys:n};
+  const verified=await loadAllKV();
+  const conflicts=[];
+  keys.forEach(k=>{try{const value=localStorage.getItem(k);if(value===null)return;if(verified.get(k)===value)localStorage.removeItem(k);else conflicts.push(k)}catch(_){conflicts.push(k)}});
+  migratedInfo={at:new Date().toISOString(),keys:n,conflicts};
   await metaSet("migratedFromLocalStorage",migratedInfo);
 }
 
@@ -87,6 +89,7 @@ function scheduleFlush(){if(flushTimer)return;emit("pending",{count:pending.size
 function settleWaiters(){if(pending.size||inflight)return;while(flushWaiters.length)try{flushWaiters.shift()(true)}catch(_){}}
 async function flush(){
   if(mode!=="idb"||!pending.size){settleWaiters();return true}
+  if(inflight)return false;
   const batch=new Map(pending);pending.clear();inflight++;
   try{
     // «تم الحفظ» لا يُعلن إلا بعد oncomplete للمعاملة، أي بعد الكتابة الدائمة فعلًا
@@ -94,7 +97,7 @@ async function flush(){
     inflight--;
     if(lastError){lastError=null}
     retryDelay=500;
-    batch.forEach((v,k)=>jClear(k,v));
+    batch.forEach((v,k)=>{if(!pending.has(k)){jClear(k,v);broadcast(k,v)}});
     emit("saved",{keys:[...batch.keys()],pending:pending.size});
     if(pending.size)scheduleFlush();else settleWaiters();
     return true;
@@ -117,10 +120,10 @@ const api={
   get migration(){return migratedInfo},
   managed:k=>MANAGED.test(k),
   getItem(k){if(mode==="local"){try{return localStorage.getItem(k)}catch(_){return null}}return cache.has(k)?cache.get(k):null},
-  setItem(k,v){v=String(v);
+  setItem(k,v){if(restoring)throw new Error("RESTORE_IN_PROGRESS");v=String(v);
     if(mode==="local"){localStorage.setItem(k,v);return}               // يرمي عند الامتلاء كما كان
-    cache.set(k,v);if(mode==="idb"){jPut(k,v);pending.set(k,v);scheduleFlush();broadcast(k,v)}else if(booting)early.set(k,v)},
-  removeItem(k){if(mode==="local"){try{localStorage.removeItem(k)}catch(_){}return}cache.delete(k);if(mode==="idb"){jPut(k,null);pending.set(k,null);scheduleFlush();broadcast(k,null)}else if(booting)early.set(k,null)},
+    cache.set(k,v);if(mode==="idb"){jPut(k,v);pending.set(k,v);scheduleFlush()}else if(booting)early.set(k,v)},
+  removeItem(k){if(restoring)throw new Error("RESTORE_IN_PROGRESS");if(mode==="local"){try{localStorage.removeItem(k)}catch(_){}return}cache.delete(k);if(mode==="idb"){jPut(k,null);pending.set(k,null);scheduleFlush()}else if(booting)early.set(k,null)},
   get pendingCount(){return pending.size+inflight},
   // يحل حين تُكتب كل التغييرات المعلقة كتابة دائمة (أو فورًا إن لم يكن هناك ما يُكتب)
   whenFlushed(){if(mode!=="idb")return Promise.resolve(true);if(!pending.size&&!inflight)return Promise.resolve(true);return new Promise(r=>{flushWaiters.push(r);scheduleFlush()})},
@@ -129,26 +132,26 @@ const api={
   flush,
   on(type,fn){(listeners[type]=listeners[type]||[]).push(fn)},
   /* ----- اللقطات الاحتياطية ----- */
-  async snapshot(reason){if(mode!=="idb")return null;await flush();const kv={};cache.forEach((v,k)=>{kv[k]=v});const rec={at:new Date().toISOString(),reason:reason||"لقطة تلقائية",kv,size:JSON.stringify(kv).length};
+  async snapshot(reason){if(mode!=="idb")return null;await api.whenFlushed();if(lastError||pending.size||inflight)throw new Error("SNAPSHOT_SAVE_NOT_CONFIRMED");const kv={};cache.forEach((v,k)=>{kv[k]=v});const rec={at:new Date().toISOString(),reason:reason||"لقطة تلقائية",kv,size:JSON.stringify(kv).length};
     let id;await tx([SNAP],"readwrite",t=>{const r=t.objectStore(SNAP).add(rec);r.onsuccess=()=>{id=r.result}});await api.pruneSnapshots();return id},
   async listSnapshots(){if(mode!=="idb")return [];const out=[];await tx([SNAP],"readonly",t=>{const c=t.objectStore(SNAP).openCursor();c.onsuccess=()=>{const x=c.result;if(x){const v=x.value;out.push({id:v.id,at:v.at,reason:v.reason,size:v.size,keys:Object.keys(v.kv||{}).length});x.continue()}}});return out.sort((a,b)=>b.id-a.id)},
   async getSnapshot(id){let v;await tx([SNAP],"readonly",t=>{const r=t.objectStore(SNAP).get(Number(id));r.onsuccess=()=>{v=r.result}});return v},
   async pruneSnapshots(){const all=await api.listSnapshots();const auto=all.filter(s=>!/قبل/.test(s.reason||""));const keepPre=all.filter(s=>/قبل/.test(s.reason||"")).slice(0,3);const keep=new Set([...auto.slice(0,KEEP_SNAPSHOTS),...keepPre].map(s=>s.id));const drop=all.filter(s=>!keep.has(s.id));if(drop.length)await tx([SNAP],"readwrite",t=>{const st=t.objectStore(SNAP);drop.forEach(s=>st.delete(s.id))});return drop.length},
-  async restoreSnapshot(id){const s=await api.getSnapshot(id);if(!s||!s.kv)throw new Error("SNAPSHOT_NOT_FOUND");await api.snapshot("قبل الاستعادة");
+  async restoreSnapshot(id){if(restoring)throw new Error("RESTORE_IN_PROGRESS");restoring=true;try{const s=await api.getSnapshot(id);if(!s||!s.kv)throw new Error("SNAPSHOT_NOT_FOUND");await api.snapshot("قبل الاستعادة");
     const keys=new Set([...cache.keys()].filter(k=>MANAGED.test(k)));Object.keys(s.kv).forEach(k=>keys.delete(k));
     await tx([KV],"readwrite",t=>{const st=t.objectStore(KV);keys.forEach(k=>st.delete(k));Object.entries(s.kv).forEach(([k,v])=>st.put(v,k))});
-    keys.forEach(k=>cache.delete(k));Object.entries(s.kv).forEach(([k,v])=>cache.set(k,v));pending.clear();return true},
+    keys.forEach(k=>cache.delete(k));Object.entries(s.kv).forEach(([k,v])=>cache.set(k,v));return true}finally{restoring=false}},
   async dailySnapshot(){if(mode!=="idb")return null;const today=new Date().toISOString().slice(0,10);const last=await metaGetP("lastAutoSnapshot");if(last===today)return null;
     const hasData=[...cache.keys()].some(k=>MANAGED.test(k));if(!hasData)return null;const id=await api.snapshot("لقطة يومية تلقائية");await metaSet("lastAutoSnapshot",today);return id},
   /* ----- نسخة كاملة (ملف): كل البيانات والمحاضرات ----- */
   exportAll(){const kv={};const ks=mode==="local"?api.keys():[...cache.keys()];ks.filter(k=>MANAGED.test(k)).forEach(k=>{const v=api.getItem(k);if(v!==null)kv[k]=v});
     return {schema:"nibor-class-full-backup",schemaVersion:1,appVersion:(document.querySelector('meta[name="application-version"]')||{}).content||"",exportedAt:new Date().toISOString(),kv}},
-  async importAll(payload){if(!payload||payload.schema!=="nibor-class-full-backup"||!payload.kv||typeof payload.kv!=="object")throw new Error("ليس ملف نسخة كاملة من نيبور كلاس");
+  async importAll(payload){if(!payload||payload.schema!=="nibor-class-full-backup"||payload.schemaVersion!==1||!payload.kv||typeof payload.kv!=="object"||Array.isArray(payload.kv))throw new Error("ليس ملف نسخة كاملة من نيبور كلاس");
     const bad=Object.keys(payload.kv).filter(k=>!MANAGED.test(k)||typeof payload.kv[k]!=="string");if(bad.length)throw new Error("الملف يحتوي مفاتيح غير مسموحة");
-    if(mode==="idb"){await api.snapshot("قبل استيراد نسخة كاملة");const old=[...cache.keys()].filter(k=>MANAGED.test(k));
+    if(mode==="idb"){if(restoring)throw new Error("RESTORE_IN_PROGRESS");restoring=true;try{await api.snapshot("قبل استيراد نسخة كاملة");const old=[...cache.keys()].filter(k=>MANAGED.test(k));
       await tx([KV],"readwrite",t=>{const st=t.objectStore(KV);old.forEach(k=>st.delete(k));Object.entries(payload.kv).forEach(([k,v])=>st.put(v,k))});
-      old.forEach(k=>cache.delete(k));Object.entries(payload.kv).forEach(([k,v])=>cache.set(k,v));pending.clear()}
-    else{api.keys().filter(k=>MANAGED.test(k)).forEach(k=>localStorage.removeItem(k));Object.entries(payload.kv).forEach(([k,v])=>localStorage.setItem(k,v))}
+      old.forEach(k=>cache.delete(k));Object.entries(payload.kv).forEach(([k,v])=>cache.set(k,v));}finally{restoring=false}}
+    else{throw new Error("IMPORT_REQUIRES_INDEXEDDB")}
     return Object.keys(payload.kv).length},
   async estimate(){try{if(navigator.storage&&navigator.storage.estimate){const e=await navigator.storage.estimate();return {usage:e.usage||0,quota:e.quota||0}}}catch(_){}return null},
   async requestPersist(){try{if(navigator.storage&&navigator.storage.persist){persisted=await navigator.storage.persisted();if(!persisted)persisted=await navigator.storage.persist();return persisted}}catch(_){}persisted=null;return null}
