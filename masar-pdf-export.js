@@ -57,14 +57,14 @@ async function exportLecture(lecture,opts){
       const r=p.getBoundingClientRect();if(!r.width||!r.height)throw new Error("PDF_EMPTY_PAGE");const scale=Math.min(opts.maxScale||quality.dpi/96,quality.dpi/96,Math.sqrt(15e6/Math.max(1,r.width*r.height)));
       const canvas=await renderPaper(p,scale);
       const pageH=canvas.width*PH/PW;
-      if(canvas.height<=pageH){addImg(canvas,0,PH*Math.min(1,canvas.height/pageH));canvas.width=canvas.height=0;continue}
+      if(canvas.height<=pageH+1){addImg(canvas,0,PH*Math.min(1,canvas.height/pageH));canvas.width=canvas.height=0;continue}
       // صفحة أطول من A4: تقسيم عند سطر فارغ، مع هامش علوي وسفلي للأجزاء التالية
       const ctx=canvas.getContext("2d",{willReadFrequently:true});const margin=Math.round(canvas.width*12/PW);
       let y=0,part=0;
       while(y<canvas.height-4){
         const room=part===0?pageH-margin:pageH-2*margin;const ideal=y+room;
         const fitsAll=canvas.height-y<=pageH-(part===0?0:margin);
-        const cut=(fitsAll||ideal>=canvas.height)?canvas.height:findCut(ctx,canvas.width,ideal,y+room*0.5);
+        const cut=(fitsAll||ideal>=canvas.height)?canvas.height:Math.max(y+1,Math.min(canvas.height,Math.floor(ideal),findCut(ctx,canvas.width,ideal,y+room*0.5)));
         if(part>0&&!regionHasInk(ctx,canvas.width,y,cut)){y=cut;continue}
         const h=cut-y,slice=document.createElement("canvas");slice.width=canvas.width;slice.height=Math.round(pageH);
         const sx=slice.getContext("2d");sx.fillStyle="#fff";sx.fillRect(0,0,slice.width,slice.height);sx.drawImage(canvas,0,y,canvas.width,h,0,part===0?0:margin,canvas.width,h);
