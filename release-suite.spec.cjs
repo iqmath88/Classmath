@@ -37,3 +37,10 @@ test('record document processing benchmark',async({page})=>{
  });
  console.log('DOCUMENT_BENCHMARK',JSON.stringify(samples));expect(samples.map(s=>s.blocks)).toEqual([12,60,120]);
 });
+
+test('shared LaTeX API renders valid formulas and rejects invalid syntax',async({page})=>{
+ await page.goto('http://localhost:8765/Classmath/');
+ await expect.poll(()=>page.evaluate(()=>!!window.katex&&!!window.MasarMath?.renderLatex)).toBe(true);
+ const result=await page.evaluate(()=>{const api=window.MasarMath;const target=document.createElement('span');const code=String.raw`\\frac{1}{2}`;api.renderLatex(code,target);return {rendered:!!target.querySelector('.katex'),valid:api.validateLatex(code).ok,invalid:api.validateLatex(String.raw`\\frac{`).ok}});
+ expect(result).toEqual({rendered:true,valid:true,invalid:false});
+});
