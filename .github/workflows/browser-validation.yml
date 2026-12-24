@@ -2,7 +2,7 @@ name: Browser validation
 on:
   pull_request:
   push:
-    branches: ['fix/v2.19.1-cache-protection']
+    branches: ['main', 'fix/**', 'test/**']
 permissions:
   contents: read
 jobs:
@@ -24,4 +24,5 @@ jobs:
       - run: |
           python3 -m http.server 8765 > /tmp/classmath-http.log 2>&1 &
           echo $! > /tmp/classmath-http.pid
+          npx playwright test Classmath/lecture-math.spec.cjs Classmath/release-suite.spec.cjs --browser=${{ matrix.browser }} --workers=1
           npx playwright test Classmath/browser-cache.spec.cjs --browser=${{ matrix.browser }} --workers=1

@@ -2,16 +2,16 @@ name: Cache regression
 on:
   pull_request:
   push:
-    branches: ['fix/v2.19.1-cache-protection']
+    branches: ['main', 'fix/**', 'test/**']
 permissions:
   contents: read
 jobs:
   regression:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: node --check sw.js && node --check masar-core.js
+      - run: for file in *.js *.cjs; do node --check "$file" || exit 1; done
       - run: node --test cache-protection.test.cjs
