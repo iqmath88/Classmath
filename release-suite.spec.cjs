@@ -44,3 +44,8 @@ test('shared LaTeX API renders valid formulas and rejects invalid syntax',async(
  const result=await page.evaluate(()=>{const api=window.MasarMath;const target=document.createElement('span');const code=String.raw`\\frac{1}{2}`;api.renderLatex(code,target);return {rendered:!!target.querySelector('.katex'),valid:api.validateLatex(code).ok,invalid:api.validateLatex(String.raw`\\frac{`).ok}});
  expect(result).toEqual({rendered:true,valid:true,invalid:false});
 });
+
+test('shared insertion templates are independent and contain valid cursor positions',async({page})=>{
+ const result=await page.evaluate(()=>{const api=window.MasarMath;const first=api.snippets();const labels=first.map(t=>t.label);const valid=first.every(t=>Number.isInteger(t.cursor)&&t.cursor>=0&&t.cursor<=t.latex.length);first[0].latex='changed';return {labels,valid,independent:api.snippets()[0].latex!=='changed'}});
+ expect(result.labels).toEqual(['كسر','جذر','أس','تكامل','نهاية','مجموع','قيمة مطلقة']);expect(result.valid).toBe(true);expect(result.independent).toBe(true);
+});
