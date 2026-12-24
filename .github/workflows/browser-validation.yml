@@ -25,4 +25,7 @@ jobs:
           python3 -m http.server 8765 > /tmp/classmath-http.log 2>&1 &
           echo $! > /tmp/classmath-http.pid
           npx playwright test Classmath/lecture-math.spec.cjs Classmath/release-suite.spec.cjs Classmath/data-safety.spec.cjs --browser=${{ matrix.browser }} --workers=1
+      - name: Offline regression (independent of editor result)
+        if: always()
+        run: |
           npx playwright test Classmath/browser-cache.spec.cjs --browser=${{ matrix.browser }} --workers=1
