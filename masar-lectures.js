@@ -1308,7 +1308,7 @@ async function renderLecturePreview(){
   try{ syncMeta(); }catch(err){ console.warn('تعذر مزامنة بيانات المحاضرة قبل المعاينة.',err); }
 
   const lecture=normalizeLecture(clone(editorLecture||{}));
-  setContent('<section class="previewShell"><div class="previewToolbar"><button class="eduGhost" id="backEditor">‹ رجوع للتحرير</button><div><b>معاينة A4</b><span id="lecturePreviewStatus">تم فتح المعاينة الآمنة — جارِ تحسين توزيع الصفحات…</span></div><div class="previewActs"><div class="edSwitch" role="radiogroup" aria-label="النسخة"><button type="button" data-edition="teacher" class="'+(printEdition.student?'':'on')+'">نسخة الأستاذ</button><button type="button" data-edition="student" class="'+(printEdition.student?'on':'')+'">نسخة الطالب</button></div><label class="edExamples"'+(printEdition.student?'':' hidden')+'><input type="checkbox" id="edExamples"'+(printEdition.examples?' checked':'')+'> إخفاء حلول الأمثلة أيضًا</label><button class="eduGhost" id="brandFromPreview">الرأس والتذييل</button><button class="eduSecondary" id="printLecture">طباعة</button><button class="eduPrimary" id="pdfLecture">'+(window.ICON?ICON('exam'):'')+'<span>حفظ PDF</span></button></div></div><div id="lecturePreviewArea"></div></section>');
+  setContent('<section class="previewShell"><div class="previewToolbar"><button class="eduGhost" id="backEditor">‹ رجوع للتحرير</button><div><b>معاينة A4</b><span id="lecturePreviewStatus">تم فتح المعاينة الآمنة — جارِ تحسين توزيع الصفحات…</span></div><div class="previewActs"><div class="edSwitch" role="radiogroup" aria-label="النسخة"><button type="button" data-edition="teacher" class="'+(printEdition.student?'':'on')+'">نسخة الأستاذ</button><button type="button" data-edition="student" class="'+(printEdition.student?'on':'')+'">نسخة الطالب</button></div><label class="edExamples"'+(printEdition.student?'':' hidden')+'><input type="checkbox" id="edExamples"'+(printEdition.examples?' checked':'')+'> إخفاء حلول الأمثلة أيضًا</label><button class="eduGhost" id="brandFromPreview">الرأس والتذييل</button><button class="eduSecondary" id="printLecture">طباعة</button><label for="pdfQuality">جودة PDF</label><select id="pdfQuality" aria-label="جودة PDF"><option value="draft">مسودة 150 DPI</option><option value="standard" selected>قياسية 220 DPI</option><option value="print">طباعة 300 DPI</option></select><button class="eduPrimary" id="pdfLecture">'+(window.ICON?ICON('exam'):'')+'<span>حفظ PDF</span></button></div></div><div id="lecturePreviewArea"></div></section>');
 
   const back=document.getElementById('backEditor');
   if(back)back.onclick=renderLectureEditor;
@@ -1355,7 +1355,7 @@ async function renderLecturePreview(){
     const say=t=>{if(label)label.textContent=t;if(status)status.textContent=t};
     try{
       if(!window.NiborPDF)throw new Error('PDF_MODULE_MISSING');
-      const res=await window.NiborPDF.exportLecture(Object.assign({},lecture,{title:(lecture.title||'محاضرة')+editionSuffix()}),{paginate:()=>paginateLectureHTML(lecture),waitAssets:waitLectureAssets,onProgress:say});
+      const res=await window.NiborPDF.exportLecture(Object.assign({},lecture,{title:(lecture.title||'محاضرة')+editionSuffix()}),{paginate:()=>paginateLectureHTML(lecture),waitAssets:waitLectureAssets,onProgress:say,quality:document.getElementById("pdfQuality")?.value||"standard"});
       if(status)status.textContent='ملف PDF جاهز — '+res.pages+' صفحة';
       showPdfReady(res,forPrint);
     }catch(err){

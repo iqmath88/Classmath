@@ -37,3 +37,8 @@ test('record document processing benchmark',async({page})=>{
  });
  console.log('DOCUMENT_BENCHMARK',JSON.stringify(samples));expect(samples.map(s=>s.blocks)).toEqual([12,60,120]);
 });
+
+test('PDF rejects overlapping exports and recovers after failure',async({page})=>{
+ const result=await page.evaluate(async()=>{const api=window.NiborPDF;let release;const gate=new Promise(r=>release=r);const first=api.exportLecture({title:'test'},{paginate:async()=>{await gate;return ''}}).catch(e=>e.message);let second;try{await api.exportLecture({title:'test'},{paginate:()=>''})}catch(e){second=e.message}finally{release()}const failure=await first;const retry=await api.exportLecture({title:'test'},{quality:'draft',paginate:()=>'<div class="lecturePaper lecturePagedPaper" style="width:794px;height:1123px">Test</div>'});return {second,failure,pages:retry.pages,stage:!!document.querySelector('.pdfStage')}});
+ expect(result).toEqual({second:'PDF_EXPORT_IN_PROGRESS',failure:'NO_PAGES',pages:1,stage:false});
+});
