@@ -705,6 +705,8 @@ function openLatexDialog(targetEditor,savedRange,editSpan){
     const latexVal=(mf.value||mf.getValue&&mf.getValue()||"").trim();
     if(!latexVal){toast("اكتب معادلة أولاً");return}
     if(!window.katex){toast("محرك العرض لسا يحمّل، حاول ثانية بعد لحظة");return}
+    const validation=window.MasarMath.validateLatex(latexVal);
+    if(!validation.ok){toast("تعذّر عرض المعادلة، راجع الصيغة");return}
     const tmp=document.createElement("span");
     try{window.MasarMath.renderLatex(latexVal,tmp,{throwOnError:false,displayMode:true})}catch(e){tmp.textContent=latexVal}
     const wrapHtml='<span class="katex-wrap" contenteditable="false" dir="ltr" data-latex="'+esc(latexVal)+'" style="display:inline-block;vertical-align:middle;cursor:pointer;unicode-bidi:isolate" title="اضغط لتعديل المعادلة">'+tmp.innerHTML+'</span>&nbsp;';
