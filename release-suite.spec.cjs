@@ -39,9 +39,8 @@ test('record document processing benchmark',async({page})=>{
 });
 
 test('shared LaTeX API renders valid formulas and rejects invalid syntax',async({page})=>{
- await page.goto('http://localhost:8765/Classmath/');
  await expect.poll(()=>page.evaluate(()=>!!window.katex&&!!window.MasarMath?.renderLatex)).toBe(true);
- const result=await page.evaluate(()=>{const api=window.MasarMath;const target=document.createElement('span');const code=String.raw`\\frac{1}{2}`;api.renderLatex(code,target);return {rendered:!!target.querySelector('.katex'),valid:api.validateLatex(code).ok,invalid:api.validateLatex(String.raw`\\frac{`).ok}});
+ const result=await page.evaluate(()=>{const api=window.MasarMath;const target=document.createElement('span');const code=String.raw`\frac{1}{2}`;api.renderLatex(code,target);return {rendered:!!target.querySelector('.katex'),valid:api.validateLatex(code).ok,invalid:api.validateLatex(String.raw`\frac{`).ok}});
  expect(result).toEqual({rendered:true,valid:true,invalid:false});
 });
 
@@ -60,7 +59,7 @@ test('lecture math toolbar inserts and previews a shared fraction',async({page})
  const block=page.locator('.mathBlockEditor').last();
  const area=block.locator('textarea');await area.fill('');
  await block.getByRole('button',{name:'كسر',exact:true}).click();
- await expect(area).toHaveValue(String.raw`\\frac{}{}`);
- await area.fill(String.raw`\\frac{1}{2}`);
+ await expect(area).toHaveValue(String.raw`\frac{}{}`);
+ await area.fill(String.raw`\frac{1}{2}`);
  await expect(block.locator('.mathBlockPreview .katex')).toHaveCount(1);
 });
