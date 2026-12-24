@@ -706,7 +706,7 @@ function openLatexDialog(targetEditor,savedRange,editSpan){
     if(!latexVal){toast("اكتب معادلة أولاً");return}
     if(!window.katex){toast("محرك العرض لسا يحمّل، حاول ثانية بعد لحظة");return}
     const tmp=document.createElement("span");
-    try{window.katex.render(latexVal,tmp,{throwOnError:false,displayMode:true})}catch(e){tmp.textContent=latexVal}
+    try{window.MasarMath.renderLatex(latexVal,tmp,{throwOnError:false,displayMode:true})}catch(e){tmp.textContent=latexVal}
     const wrapHtml='<span class="katex-wrap" contenteditable="false" dir="ltr" data-latex="'+esc(latexVal)+'" style="display:inline-block;vertical-align:middle;cursor:pointer;unicode-bidi:isolate" title="اضغط لتعديل المعادلة">'+tmp.innerHTML+'</span>&nbsp;';
     if(editSpan&&editSpan.parentNode){
       const holder=document.createElement("span");
@@ -897,7 +897,7 @@ function tryInlineLatexExpand(editor){
   const doReplace=()=>{
     if(!window.katex)return;
     const tmp=document.createElement("span");
-    try{window.katex.render(latexSrc,tmp,{throwOnError:false,displayMode:false})}
+    try{window.MasarMath.renderLatex(latexSrc,tmp,{throwOnError:false,displayMode:false})}
     catch(e){return}
     const curSel=window.getSelection();
     if(!curSel||!curSel.rangeCount)return;
