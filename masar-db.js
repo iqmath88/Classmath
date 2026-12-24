@@ -87,6 +87,7 @@ function scheduleFlush(){if(flushTimer)return;emit("pending",{count:pending.size
 function settleWaiters(){if(pending.size||inflight)return;while(flushWaiters.length)try{flushWaiters.shift()(true)}catch(_){}}
 async function flush(){
   if(mode!=="idb"||!pending.size){settleWaiters();return true}
+  if(inflight)return false;
   const batch=new Map(pending);pending.clear();inflight++;
   try{
     // «تم الحفظ» لا يُعلن إلا بعد oncomplete للمعاملة، أي بعد الكتابة الدائمة فعلًا
@@ -94,7 +95,7 @@ async function flush(){
     inflight--;
     if(lastError){lastError=null}
     retryDelay=500;
-    batch.forEach((v,k)=>jClear(k,v));
+    batch.forEach((v,k)=>{if(!pending.has(k))jClear(k,v)});
     emit("saved",{keys:[...batch.keys()],pending:pending.size});
     if(pending.size)scheduleFlush();else settleWaiters();
     return true;
@@ -129,7 +130,7 @@ const api={
   flush,
   on(type,fn){(listeners[type]=listeners[type]||[]).push(fn)},
   /* ----- اللقطات الاحتياطية ----- */
-  async snapshot(reason){if(mode!=="idb")return null;await flush();const kv={};cache.forEach((v,k)=>{kv[k]=v});const rec={at:new Date().toISOString(),reason:reason||"لقطة تلقائية",kv,size:JSON.stringify(kv).length};
+  async snapshot(reason){if(mode!=="idb")return null;await api.whenFlushed();if(lastError||pending.size||inflight)throw new Error("SNAPSHOT_SAVE_NOT_CONFIRMED");const kv={};cache.forEach((v,k)=>{kv[k]=v});const rec={at:new Date().toISOString(),reason:reason||"لقطة تلقائية",kv,size:JSON.stringify(kv).length};
     let id;await tx([SNAP],"readwrite",t=>{const r=t.objectStore(SNAP).add(rec);r.onsuccess=()=>{id=r.result}});await api.pruneSnapshots();return id},
   async listSnapshots(){if(mode!=="idb")return [];const out=[];await tx([SNAP],"readonly",t=>{const c=t.objectStore(SNAP).openCursor();c.onsuccess=()=>{const x=c.result;if(x){const v=x.value;out.push({id:v.id,at:v.at,reason:v.reason,size:v.size,keys:Object.keys(v.kv||{}).length});x.continue()}}});return out.sort((a,b)=>b.id-a.id)},
   async getSnapshot(id){let v;await tx([SNAP],"readonly",t=>{const r=t.objectStore(SNAP).get(Number(id));r.onsuccess=()=>{v=r.result}});return v},
@@ -143,12 +144,12 @@ const api={
   /* ----- نسخة كاملة (ملف): كل البيانات والمحاضرات ----- */
   exportAll(){const kv={};const ks=mode==="local"?api.keys():[...cache.keys()];ks.filter(k=>MANAGED.test(k)).forEach(k=>{const v=api.getItem(k);if(v!==null)kv[k]=v});
     return {schema:"nibor-class-full-backup",schemaVersion:1,appVersion:(document.querySelector('meta[name="application-version"]')||{}).content||"",exportedAt:new Date().toISOString(),kv}},
-  async importAll(payload){if(!payload||payload.schema!=="nibor-class-full-backup"||!payload.kv||typeof payload.kv!=="object")throw new Error("ليس ملف نسخة كاملة من نيبور كلاس");
+  async importAll(payload){if(!payload||payload.schema!=="nibor-class-full-backup"||payload.schemaVersion!==1||!payload.kv||typeof payload.kv!=="object"||Array.isArray(payload.kv))throw new Error("ليس ملف نسخة كاملة من نيبور كلاس");
     const bad=Object.keys(payload.kv).filter(k=>!MANAGED.test(k)||typeof payload.kv[k]!=="string");if(bad.length)throw new Error("الملف يحتوي مفاتيح غير مسموحة");
     if(mode==="idb"){await api.snapshot("قبل استيراد نسخة كاملة");const old=[...cache.keys()].filter(k=>MANAGED.test(k));
       await tx([KV],"readwrite",t=>{const st=t.objectStore(KV);old.forEach(k=>st.delete(k));Object.entries(payload.kv).forEach(([k,v])=>st.put(v,k))});
       old.forEach(k=>cache.delete(k));Object.entries(payload.kv).forEach(([k,v])=>cache.set(k,v));pending.clear()}
-    else{api.keys().filter(k=>MANAGED.test(k)).forEach(k=>localStorage.removeItem(k));Object.entries(payload.kv).forEach(([k,v])=>localStorage.setItem(k,v))}
+    else{throw new Error("IMPORT_REQUIRES_INDEXEDDB")}
     return Object.keys(payload.kv).length},
   async estimate(){try{if(navigator.storage&&navigator.storage.estimate){const e=await navigator.storage.estimate();return {usage:e.usage||0,quota:e.quota||0}}}catch(_){}return null},
   async requestPersist(){try{if(navigator.storage&&navigator.storage.persist){persisted=await navigator.storage.persisted();if(!persisted)persisted=await navigator.storage.persist();return persisted}}catch(_){}persisted=null;return null}
