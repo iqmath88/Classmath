@@ -28,7 +28,7 @@ function jReplay(){let n=0;try{const ks=[];for(let i=0;i<localStorage.length;i++
   ks.forEach(jk=>{const k=jk.slice(JPFX.length);if(!MANAGED.test(k)){localStorage.removeItem(jk);return}const v=localStorage.getItem(jk);if(v===JDEL){cache.delete(k);pending.set(k,null)}else{cache.set(k,v);pending.set(k,v)}n++})}catch(_){}return n}
 const listeners={error:[],saved:[]};
 // تزامن بين التبويبات: كل تبويب يحمل نسخة في الذاكرة، فنبث التغييرات حتى لا يكتب تبويب قديم فوق الجديد
-let bc=null;try{bc=new BroadcastChannel("nibor-class-db");bc.onmessage=e=>{const m=e.data||{};if(!m.k||!MANAGED.test(m.k))return;if(m.v===null)cache.delete(m.k);else cache.set(m.k,m.v);try{global.dispatchEvent(new CustomEvent("masar:storage-remote",{detail:{key:m.k}}))}catch(_){}}}catch(_){bc=null}
+let bc=null;try{bc=new BroadcastChannel("nibor-class-db");bc.onmessage=e=>{const m=e.data||{};if(!m.k||!MANAGED.test(m.k)||pending.has(m.k)||inflight)return;if(m.v===null)cache.delete(m.k);else cache.set(m.k,m.v);try{global.dispatchEvent(new CustomEvent("masar:storage-remote",{detail:{key:m.k}}))}catch(_){}}}catch(_){bc=null}
 function broadcast(k,v){if(bc)try{bc.postMessage({k,v})}catch(_){}}
 function emit(type,detail){(listeners[type]||[]).forEach(fn=>{try{fn(detail)}catch(_){}});try{global.dispatchEvent(new CustomEvent("masar:storage-"+type,{detail}))}catch(_){}}
 
@@ -95,7 +95,7 @@ async function flush(){
     inflight--;
     if(lastError){lastError=null}
     retryDelay=500;
-    batch.forEach((v,k)=>{if(!pending.has(k))jClear(k,v)});
+    batch.forEach((v,k)=>{if(!pending.has(k)){jClear(k,v);broadcast(k,v)}});
     emit("saved",{keys:[...batch.keys()],pending:pending.size});
     if(pending.size)scheduleFlush();else settleWaiters();
     return true;
@@ -120,8 +120,8 @@ const api={
   getItem(k){if(mode==="local"){try{return localStorage.getItem(k)}catch(_){return null}}return cache.has(k)?cache.get(k):null},
   setItem(k,v){v=String(v);
     if(mode==="local"){localStorage.setItem(k,v);return}               // يرمي عند الامتلاء كما كان
-    cache.set(k,v);if(mode==="idb"){jPut(k,v);pending.set(k,v);scheduleFlush();broadcast(k,v)}else if(booting)early.set(k,v)},
-  removeItem(k){if(mode==="local"){try{localStorage.removeItem(k)}catch(_){}return}cache.delete(k);if(mode==="idb"){jPut(k,null);pending.set(k,null);scheduleFlush();broadcast(k,null)}else if(booting)early.set(k,null)},
+    cache.set(k,v);if(mode==="idb"){jPut(k,v);pending.set(k,v);scheduleFlush()}else if(booting)early.set(k,v)},
+  removeItem(k){if(mode==="local"){try{localStorage.removeItem(k)}catch(_){}return}cache.delete(k);if(mode==="idb"){jPut(k,null);pending.set(k,null);scheduleFlush()}else if(booting)early.set(k,null)},
   get pendingCount(){return pending.size+inflight},
   // يحل حين تُكتب كل التغييرات المعلقة كتابة دائمة (أو فورًا إن لم يكن هناك ما يُكتب)
   whenFlushed(){if(mode!=="idb")return Promise.resolve(true);if(!pending.size&&!inflight)return Promise.resolve(true);return new Promise(r=>{flushWaiters.push(r);scheduleFlush()})},
