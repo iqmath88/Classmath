@@ -76,8 +76,10 @@ async function migrateFromLocalStorage(){
     Object.entries(copy).forEach(([k,v])=>cache.set(k,v));
   }
   // 4) تحرير localStorage فقط بعد نجاح التحقق
-  keys.forEach(k=>{try{localStorage.removeItem(k)}catch(_){}});
-  migratedInfo={at:new Date().toISOString(),keys:n};
+  const verified=await loadAllKV();
+  const conflicts=[];
+  keys.forEach(k=>{try{const value=localStorage.getItem(k);if(value===null)return;if(verified.get(k)===value)localStorage.removeItem(k);else conflicts.push(k)}catch(_){conflicts.push(k)}});
+  migratedInfo={at:new Date().toISOString(),keys:n,conflicts};
   await metaSet("migratedFromLocalStorage",migratedInfo);
 }
 
